@@ -1,5 +1,6 @@
 const API = 'https://api.notion.com/v1';
 const DETAILS_LABEL = '成就详情（网页）';
+const COLOR_SETTINGS = '领域配色';
 const ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 function fail(status, message) {
@@ -44,7 +45,7 @@ async function list(path, method = 'GET') {
 async function source(databaseId, fields) {
   const database = await notion('/databases/' + encodeURIComponent(databaseId));
   if (database.data_sources?.length !== 1) {
-    throw fail(400, '请为成就库和领域配色表各使用一个独立的 Notion 数据库。');
+    throw fail(400, '请使用仅含一个数据源的 Notion 成就数据库。');
   }
   const data = await notion('/data_sources/' + database.data_sources[0].id);
   for (const [name, types] of Object.entries(fields)) {
@@ -58,9 +59,6 @@ async function source(databaseId, fields) {
 const textProperty = ['title', 'rich_text'];
 const achievementSource = id => source(id, {
   '日期': ['date'], '领域': ['multi_select'], '成就': textProperty,
-});
-const colorSource = id => source(id, {
-  '领域': textProperty, '色号': ['rich_text'],
 });
 const plainText = parts => (parts ?? []).map(part => part.plain_text ?? part.text?.content ?? '').join('');
 const propertyText = property => plainText(property?.title ?? property?.rich_text);
@@ -77,15 +75,16 @@ function readEntry(page) {
   };
 }
 
-async function readColors(id) {
-  const table = await colorSource(id);
-  const pages = await list('/data_sources/' + table.id + '/query', 'POST');
+function readColors(pages) {
   const colors = new Map();
   for (const page of pages) {
     if (page.object !== 'page') continue;
-    const name = propertyText(page.properties['领域']).trim();
-    const color = propertyText(page.properties['色号']).trim();
-    if (name && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color)) colors.set(name, color);
+    const properties = page.properties;
+    if (properties['日期']?.date?.start || propertyText(properties['成就']).trim() !== COLOR_SETTINGS) continue;
+    for (const line of propertyText(properties[COLOR_SETTINGS]).split(/\r?\n/)) {
+      const match = /^(.+?)(?:\s*[:：=]\s*|\s+)(#(?:[\da-f]{3}|[\da-f]{6}))$/i.exec(line.trim());
+      if (match) colors.set(match[1].trim(), match[2]);
+    }
   }
   return Object.fromEntries(colors);
 }
@@ -173,9 +172,8 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: '不支持的请求方法。' });
   }
   const databaseId = process.env.NOTION_DATABASE_ID?.trim();
-  const colorsId = process.env.NOTION_COLOR_DATABASE_ID?.trim();
-  if (!process.env.NOTION_TOKEN?.trim() || !databaseId || !colorsId) {
-    return res.status(500).json({ error: '请配置 NOTION_TOKEN、NOTION_DATABASE_ID 和 NOTION_COLOR_DATABASE_ID。' });
+  if (!process.env.NOTION_TOKEN?.trim() || !databaseId) {
+    return res.status(500).json({ error: '请配置 NOTION_TOKEN 和 NOTION_DATABASE_ID。' });
   }
 
   try {
@@ -188,7 +186,10 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ entry: { ...readEntry(page), details: details.text ?? '' } });
       }
       const pages = await list('/data_sources/' + table.id + '/query', 'POST');
-      const colors = await readColors(colorsId);
+      if (table.properties[COLOR_SETTINGS] && table.properties[COLOR_SETTINGS].type !== 'rich_text') {
+        throw fail(400, '请把「领域配色」字段设为文本。');
+      }
+      const colors = readColors(pages);
       const entries = pages.filter(page => page.object === 'page').map(readEntry).filter(entry => entry.date && entry.title);
       return res.status(200).json({ entries, colors });
     }
