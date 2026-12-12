@@ -12,7 +12,7 @@ async function notion(path, method = 'GET', body) {
     method,
     headers: {
       Authorization: 'Bearer ' + process.env.NOTION_TOKEN.trim(),
-      'Notion-Version': '2025-09-03',
+      'Notion-Version': '2022-06-28', // 改回稳定版，解决无法读取的问题
       'Content-Type': 'application/json',
     },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -43,11 +43,10 @@ async function list(path, method = 'GET') {
 }
 
 async function source(databaseId, fields) {
+  // 修正：直接使用 databases 接口读取 schema
   const database = await notion('/databases/' + encodeURIComponent(databaseId));
-  if (database.data_sources?.length !== 1) {
-    throw fail(400, '请使用仅含一个数据源的 Notion 成就数据库。');
-  }
-  const data = await notion('/data_sources/' + database.data_sources[0].id);
+  const data = database; // 在 2022-06-28 版本中，数据库信息直接就在返回值里
+  
   for (const [name, types] of Object.entries(fields)) {
     if (!types.includes(data.properties?.[name]?.type)) {
       throw fail(400, '请检查 Notion 字段「' + name + '」的名称和类型。');
@@ -128,7 +127,8 @@ function toProperties(entry, schema) {
 async function ownedPage(id, sourceId) {
   if (typeof id !== 'string' || !ID.test(id)) throw fail(400, '成就 ID 格式错误。');
   const page = await notion('/pages/' + id);
-  if (page.parent?.data_source_id !== sourceId || page.archived || page.in_trash) {
+  // 2022-06-28 版本没有 data_source_id，用 database_id 判断
+  if (page.parent?.database_id !== sourceId || page.archived || page.in_trash) {
     throw fail(404, '在成就数据库中没有找到这条记录。');
   }
   return page;
@@ -181,11 +181,11 @@ module.exports = async function handler(req, res) {
       const id = req.query?.id;
       const table = await achievementSource(databaseId);
       if (id !== undefined) {
-        const page = await ownedPage(id, table.id);
+        const page = await ownedPage(id, databaseId);
         const details = await findDetails(id);
         return res.status(200).json({ entry: { ...readEntry(page), details: details.text ?? '' } });
       }
-      const pages = await list('/data_sources/' + table.id + '/query', 'POST');
+      const pages = await list('/databases/' + databaseId + '/query', 'POST');
       if (table.properties[COLOR_SETTINGS] && table.properties[COLOR_SETTINGS].type !== 'rich_text') {
         throw fail(400, '请把「领域配色」字段设为文本。');
       }
@@ -199,13 +199,13 @@ module.exports = async function handler(req, res) {
     const properties = toProperties(entry, table.properties);
     let page;
     if (entry.id) {
-      await ownedPage(entry.id, table.id);
+      await ownedPage(entry.id, databaseId);
       const before = await findDetails(entry.id);
       page = await notion('/pages/' + entry.id, 'PATCH', { properties });
       await saveDetails(entry.id, entry.details, before);
     } else {
       page = await notion('/pages', 'POST', {
-        parent: { type: 'data_source_id', data_source_id: table.id },
+        parent: { database_id: databaseId },
         properties,
         children: entry.details ? [detailBlock(entry.details)] : undefined,
       });
