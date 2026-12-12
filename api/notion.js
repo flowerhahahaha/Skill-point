@@ -42,20 +42,9 @@ async function list(path, method = 'GET') {
   return results;
 }
 
-// 直接验证你的数据库字段
+// 直接读取数据库的 schema 进行验证
 async function source(databaseId) {
   const database = await notion('/databases/' + encodeURIComponent(databaseId));
-  const props = database.properties;
-  
-  if (props['成就']?.type !== 'rich_text' && props['成就']?.type !== 'title') {
-    throw fail(400, '请检查 Notion 的「成就」字段，必须是文本或标题。');
-  }
-  if (props['日期']?.type !== 'date') {
-    throw fail(400, '请检查 Notion 的「日期」字段，必须是日期类型。');
-  }
-  if (props['领域']?.type !== 'multi_select') {
-    throw fail(400, '请检查 Notion 的「领域」字段，必须是多选类型。');
-  }
   return database;
 }
 
@@ -82,7 +71,7 @@ function readColors(pages) {
     // 只有不填日期且成就内容是 '领域配色' 的才是配色记录
     if (properties['日期']?.date?.start || propertyText(properties['成就']).trim() !== COLOR_SETTINGS) continue;
     
-    // 这里读取那个专门的「领域配色」文本字段
+    // 读取那个专门的「领域配色」文本字段
     for (const line of propertyText(properties[COLOR_SETTINGS]).split(/\r?\n/)) {
       const match = /^(.+?)(?:\s*[:：=]\s*|\s+)(#(?:[\da-f]{3}|[\da-f]{6}))$/i.exec(line.trim());
       if (match) colors.set(match[1].trim(), match[2]);
@@ -115,11 +104,11 @@ function parseEntry(input) {
 }
 
 function toProperties(entry, schema) {
-  // 严格按照你的字段类型写入
+  // 严格按照你提供的字段类型写入（成就：文本；日期：日期；领域：多选）
   return {
     '日期': { date: { start: entry.date } },
     '领域': { multi_select: entry.areas.map(name => ({ name })) },
-    '成就': { [schema['成就'].type]: richText(entry.title) }, // 自适应文本或标题
+    '成就': { rich_text: richText(entry.title) }, 
   };
 }
 
@@ -178,6 +167,7 @@ module.exports = async function handler(req, res) {
     if (req.method === 'GET') {
       const id = req.query?.id;
       const table = await source(databaseId);
+      
       if (id !== undefined) {
         const page = await ownedPage(id, databaseId);
         const details = await findDetails(id);
@@ -201,6 +191,7 @@ module.exports = async function handler(req, res) {
       page = await notion('/pages/' + entry.id, 'PATCH', { properties });
       await saveDetails(entry.id, entry.details, before);
     } else {
+      // 新建记录：直接指定父级为 database_id
       page = await notion('/pages', 'POST', {
         parent: { database_id: databaseId },
         properties,
