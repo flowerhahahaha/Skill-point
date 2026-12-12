@@ -11,6 +11,10 @@
     #achievement-calendar #ac-connection:empty { display: none; }
     #achievement-calendar #ac-notion-link { color: var(--accent); }
     #achievement-calendar #ac-btn-refresh { background: var(--panel); color: var(--accent); font-size: .85rem; }
+    #achievement-calendar .ac-color-field { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:end; }
+    #achievement-calendar .ac-color-field label { margin:4px 0; }
+    #achievement-calendar .ac-color-field input[type=color] { width:44px; height:38px; padding:3px; background:var(--panel); cursor:pointer; }
+    #achievement-calendar .ac-subcategory-dot { margin-inline-end:3px; }
     #achievement-calendar button:disabled { opacity: .5; cursor: default; }
   </style>
 </head>
@@ -47,6 +51,8 @@
 #achievement-calendar .ac-count{font-size:.75rem;color:var(--accent);font-weight:650}
 #achievement-calendar .ac-dots{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:3px}
 #achievement-calendar .ac-dot{display:inline-block;width:6px;height:6px;flex:none;border-radius:50%;background:var(--ac-dot)}
+#achievement-calendar .ac-calendar-dot{display:inline-block;width:9px;height:9px;flex:none;border:2px solid var(--ac-ring);border-radius:50%;background:var(--ac-center);background-clip:padding-box}
+#achievement-calendar .ac-dot-key{margin-top:5px;font-size:.8rem}
 #achievement-calendar .ac-more{font-size:.65rem;color:var(--muted)}
 #achievement-calendar .ac-legend{display:flex;flex-wrap:wrap;gap:4px 12px;list-style:none;margin:6px 0 0;padding:0;color:var(--muted);font-size:.85rem}
 #achievement-calendar .ac-legend li{display:inline-flex;align-items:center;gap:5px}
@@ -80,6 +86,9 @@
 #achievement-calendar .ac-analysis-header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 #achievement-calendar .ac-analysis-pair{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);gap:12px;align-items:start}
 #achievement-calendar .ac-filter-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:6px}
+#achievement-calendar .ac-category-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:6px 0 8px}
+#achievement-calendar .ac-category-tools label{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:.85rem}
+#achievement-calendar .ac-category-tools select{font:inherit;min-height:32px;color:var(--ink);background:var(--paper);border:0;border-bottom:1px solid var(--line);max-width:13em}
 #achievement-calendar .ac-analysis-dates{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 #achievement-calendar .ac-analysis-dates select{font:inherit;font-size:.8rem;min-height:29px;background:var(--paper);color:var(--ink);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:3px 1px}
 #achievement-calendar .ac-chart-tabs{display:flex;align-items:center;gap:1px;padding:2px;background:var(--soft);border-radius:20px}
@@ -117,6 +126,10 @@
 #achievement-calendar .ac-focus-group h4{margin:0;overflow-wrap:anywhere}
 #achievement-calendar .ac-focus-share{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:650}
 #achievement-calendar .ac-focus-group .ac-domain-track{display:block;margin-top:6px}
+#achievement-calendar .ac-focus details.ac-focus-subgroup{margin-top:8px;padding:0 0 0 8px;border-top:0;border-inline-start:2px solid var(--focus-sub-color,var(--line))}
+#achievement-calendar .ac-focus .ac-focus-subgroup>summary{min-height:36px;padding:5px 3px;color:var(--ink);font-size:.9rem}
+#achievement-calendar .ac-focus-subgroup>summary strong{margin-inline:4px 8px}
+#achievement-calendar .ac-focus-subgroup .ac-focus-examples{margin-top:0}
 #achievement-calendar .ac-focus-meta{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;color:var(--muted);font-size:.85rem}
 #achievement-calendar .ac-focus-examples{list-style:none;margin:7px 0 0;padding:0}
 #achievement-calendar .ac-focus-examples li+li{border-top:1px solid var(--line)}
@@ -125,7 +138,12 @@
 #achievement-calendar .ac-focus-title{font-size:1rem;font-weight:650}
 #achievement-calendar .ac-focus-excerpt{white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 #achievement-calendar .ac-focus details{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
-#achievement-calendar .ac-focus summary{cursor:pointer;color:var(--accent);padding:4px 6px}
+#achievement-calendar .ac-focus summary{cursor:pointer;color:var(--accent);padding:4px 6px;list-style:none}
+#achievement-calendar .ac-focus summary::-webkit-details-marker{display:none}
+#achievement-calendar .ac-focus summary::marker{content:""}
+#achievement-calendar .ac-focus-lotus{display:inline-grid;place-items:center;width:1.3em;height:1.3em;margin-inline-end:5px;border-radius:50%;vertical-align:middle;line-height:1}
+#achievement-calendar .ac-focus-lotus::after{content:"";width:1.15em;height:1.15em;background:#566e62;mask:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJjdXJyZW50Q29sb3IiIHN0cm9rZS13aWR0aD0iMS4zNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBjb2xvcj0iIzU2NkU2MiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSLojbfoi54iPg0KICA8cGF0aCBkPSJNIDEyIDMgQyAxNiA2IDE4IDkgMTcgMTMgQyAxNiAxNiAxNCAxNyAxMiAxNyBDIDggMTcgNiAxNSA2IDExIEMgNiA4IDkgNSAxMiAzIFoiLz4NCiAgPHBhdGggZD0iTSAxMiAxNiBRIDEzIDEwIDEwIDYiLz4NCiAgPHBhdGggZD0iTSAxMiAxNyBMIDEyIDIyIi8+DQogIDxwYXRoIGQ9Ik0gMTIgMjAgQyA5IDIwIDcgMTggNSAxOCBDIDYgMjEgOSAyMiAxMiAyMCIvPg0KPC9zdmc+") center/contain no-repeat}
+#achievement-calendar .ac-focus details[open]>summary .ac-focus-lotus{background:var(--soft)}
 @media(max-width:620px){#achievement-calendar .ac-focus-groups{grid-template-columns:1fr}}
 #achievement-calendar .ac-month-tabs{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin:12px 0 4px}
 #achievement-calendar .ac-month-tabs button{border-color:transparent;padding:4px 0;min-height:44px;display:grid;place-content:center;justify-items:center;gap:3px;white-space:nowrap;background:var(--panel)}
@@ -150,15 +168,15 @@
       <div class="ac-grid" id="ac-grid"></div>
       <p class="ac-muted ac-month-count" id="ac-month-count"></p>
       <ul class="ac-legend" id="ac-legend" aria-label="领域颜色图例"></ul>
+      <p class="ac-muted ac-dot-key" id="ac-dot-key" hidden>外圈是领域，圆心是细分。</p>
     </section>
     <section class="ac-side" aria-label="当天成就">
       <div class="ac-day-top"><h3 id="ac-day"></h3><button type="button" class="ac-primary" data-add>记一条</button></div>
       <div id="ac-entries"></div>
       <form id="ac-editor" hidden>
         <label>成就<input name="title" required placeholder="今天做成了什么？"></label>
-        <label>领域<input name="areas" autocomplete="off" placeholder="例如 游戏 UI（空格分隔）"></label>
-        <label>领域配色<input name="colorSpec" autocomplete="off" placeholder="例如 #FF5733 #33FF57" aria-describedby="ac-color-hint"></label>
-        <p id="ac-color-hint" class="ac-muted">可留空。填写时，色号与上面的领域按顺序一一对应。</p>
+        <div class="ac-color-field"><label>领域<input name="areas" autocomplete="off" placeholder="例如 游戏"></label><label>领域配色<input name="majorColor" type="color" value="#7b8791"></label></div>
+        <div class="ac-color-field"><label>细分<input name="subcategory" autocomplete="off" maxlength="100" placeholder="例如 UI（可留空）"></label><label>细分配色<input name="fineColor" type="color" value="#a38792"></label></div>
         <label>详情<textarea name="details" rows="3" placeholder="写下经过或感想（可选）"></textarea></label>
         <p id="ac-error" role="alert"></p><p><a id="ac-notion-link" target="_blank" rel="noopener noreferrer" hidden>在 Notion 打开此记录</a></p>
         <div class="ac-actions"><button type="submit" class="ac-primary">保存</button><button type="button" data-cancel>取消</button></div>
@@ -188,6 +206,8 @@
     trend:{...initialDate,period:'month'},
   };
   let selectedArea = null;
+  let categoryLevel = 'major';
+  let parentArea = '';
   let displayedAreas = [];
   let domainPage = 0;
   let domainPickerOpen = false;
@@ -206,12 +226,12 @@
   let entries = preview ? [
     {date:dateKey(year-1,3,12),title:'完成第一次公开分享',areas:['工作','学习'],details:''},
     {date:dateKey(year-1,8,21),title:'写完一篇读书笔记',areas:['阅读','写作'],details:''},
-    {date:today,title:'把拖了几天的方案写完了',areas:['工作'],details:'先把问题拆成三块，再逐一补齐。'},
-    {date:today,title:'读完了一章，整理了三条笔记',areas:['学习','阅读'],details:''},
-    {date:dateKey(year,month,now.getDate()===3?2:3),title:'坚持跑完计划里的三公里',areas:['健康'],details:''},
+    {date:today,title:'完成游戏背包界面的第一稿',areas:['游戏'],subcategory:'UI',colorSpec:'#3c6e79',fineColor:'#a45c84',details:'先把问题拆成三块，再逐一补齐。'},
+    {date:today,title:'读完了一章，整理了三条笔记',areas:['学习','阅读'],subcategory:'读书笔记',details:''},
+    {date:dateKey(year,month,now.getDate()===3?2:3),title:'坚持跑完计划里的三公里',areas:['健康'],subcategory:'跑步',details:''},
     {date:dateKey(year,month,1),title:'把积压的待办整理成一张清单',areas:['工作'],details:''},
     {date:dateKey(year,month,2),title:'做完一节课程的练习题',areas:['学习'],details:''},
-    {date:dateKey(year,month,Math.min(8,now.getDate())),title:'给同事演示了新的工作流程',areas:['工作','协作'],details:'用一份真实案例走完流程。同事试操作后，发现有两步可以合并。'},
+    {date:dateKey(year,month,Math.min(8,now.getDate())),title:'给同事演示了新的工作流程',areas:['工作','协作'],subcategory:'流程优化',details:'用一份真实案例走完流程。同事试操作后，发现有两步可以合并。'},
     {date:dateKey(year,month,Math.min(5,now.getDate())),title:'修好了松动的书架',areas:['生活'],details:''},
     {date:dateKey(year,month,Math.min(7,now.getDate())),title:'写完一篇想了很久的随笔',areas:['写作','创作'],details:''},
     {date:dateKey(previous.getFullYear(),previous.getMonth(),1),title:'把每周会议的行动项汇总起来',areas:['工作'],details:''},
@@ -237,18 +257,27 @@
     return data;
   }
   const isHex = color=>typeof color==='string' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color);
+  const nativeHex = (value,fallback)=>!isHex(value) ? fallback : value.length===4
+    ? '#'+[...value.slice(1)].map(char=>char+char).join('') : value;
+  const fineColors = new Map();
+  const fineKey = (area,name)=>JSON.stringify([area,name]);
+  const getFineColor = (area,name)=>fineColors.get(fineKey(area,name));
+  const subDot = entry=>entry.subcategory && getFineColor(entry.areas[0],entry.subcategory)
+    ? '<i class="ac-dot ac-subcategory-dot" aria-hidden="true" style="--ac-dot:'+getFineColor(entry.areas[0],entry.subcategory)+'"></i>' : '';
   let serverColors = {};
   function setColors() {
     areaColors.clear();
+    fineColors.clear();
+    for (const [area,color] of Object.entries(serverColors)) {
+      if (isHex(color)) areaColors.set(area,color);
+    }
     const ordered=[...entries].sort((a,b)=>(a.updatedAt??'').localeCompare(b.updatedAt??'') || (a.id??'').localeCompare(b.id??''));
     for (const entry of ordered) {
       const colors=(entry.colorSpec??'').trim().split(/\s+/u);
       entry.areas.forEach((area,index)=>{
         if (isHex(colors[index])) areaColors.set(area,colors[index]);
+        if (entry.subcategory && isHex(entry.fineColor)) fineColors.set(fineKey(area,entry.subcategory),entry.fineColor);
       });
-    }
-    for (const [area,color] of Object.entries(serverColors)) {
-      if (isHex(color)) areaColors.set(area,color);
     }
   }
   async function loadEntries() {
@@ -279,11 +308,17 @@
     }
   }
   const noArea = Symbol('未分类');
-  const areaName = area => area === noArea ? '未分类' : area;
+  const noSubdivision = Symbol('未细分');
+  const areaName = area => area === noArea ? '未分类' : area === noSubdivision ? '未细分' : area;
   function dot(area) {
     return '<span class="ac-dot" aria-hidden="true" style="--ac-dot:'+areaColors.get(area)+'"></span>';
   }
   const monthPrefix = (y,m) => dateKey(y,m,1).slice(0,7);
+  const focusSubColor = (area,name) => getFineColor(area,name)??areaColors.get(area)??'var(--accent)';
+  const calendarFill = (area,subcategory) => subcategory?(getFineColor(area,subcategory)??areaColors.get(area)??'var(--accent)'):'transparent';
+  function calendarDot([area,subcategory]) {
+    return '<span class="ac-calendar-dot" style="--ac-ring:'+areaColors.get(area)+';--ac-center:'+calendarFill(area,subcategory)+'"></span>';
+  }
   function monthlyFocus(rows,ordered) {
     if (!rows.length) {
       return '<section class="ac-focus"><h3>'+(month+1)+' 月重点</h3><p class="ac-muted">'+
@@ -298,12 +333,26 @@
     ).join('')+'</ul>';
     const groups=ordered.map(([area,count])=>{
       const matching=recent.filter(entry=>area===noArea?!entry.areas.length:entry.areas.includes(area));
-      const remainder=matching.slice(2);
       const percent=Math.round(count/rows.length*1000)/10;
+      const subgroups=new Map();
+      for (const entry of matching) {
+        const name=entry.subcategory||noSubdivision;
+        if (!subgroups.has(name)) subgroups.set(name,[]);
+        subgroups.get(name).push(entry);
+      }
+      const details=[...subgroups].sort(([a,first],[b,second])=>
+        Number(a===noSubdivision)-Number(b===noSubdivision)||second.length-first.length
+      ).map(([name,items],index)=>{
+        const remainder=items.slice(2);
+        const lotus='<span class="ac-focus-lotus" aria-hidden="true"></span>';
+        return '<details class="ac-focus-subgroup" style="--focus-sub-color:'+focusSubColor(area,name)+'"'+(index===0?' open':'')+'>'+
+          '<summary>'+lotus+'<strong>'+esc(areaName(name))+'</strong><span class="ac-muted">'+items.length+' 条</span></summary>'+stories(items.slice(0,2))+
+          (remainder.length?'<details><summary>'+lotus+'展开另外 '+remainder.length+' 条</summary>'+stories(remainder)+'</details>':'')+'</details>';
+      }).join('');
       return '<section class="ac-focus-group"><header><h4>'+dot(area)+' '+esc(areaName(area))+'</h4>'+
         '<span class="ac-focus-share">'+percent+'% <span class="ac-muted">· '+count+' 条</span></span></header>'+
         '<span class="ac-domain-track" aria-hidden="true"><span class="ac-domain-fill" style="--bar-color:'+areaColors.get(area)+';width:'+percent+'%"></span></span>'+
-        stories(matching.slice(0,2))+(remainder.length?'<details><summary>展开另外 '+remainder.length+' 条</summary>'+stories(remainder)+'</details>':'')+'</section>';
+        details+'</section>';
     }).join('');
     return '<section class="ac-focus"><h3>'+(month+1)+' 月重点</h3>'+
       '<p class="ac-muted">占比以当月全部成就为基数。多领域的成就会分别计入，占比加起来可能超过 100%。</p>'+
@@ -418,24 +467,50 @@
     const range=analysisFilters.domains.period==='years'
       ? {rows:entries.filter(entry=>entry.date<=today),label:'历年领域汇总'}
       : analysisWindow(analysisFilters.domains);
-    const {rows}=range;
-    const areas=countAreas(rows);
+    const fine=categoryLevel==='fine';
+    const rows=fine&&parentArea?range.rows.filter(entry=>entry.areas.includes(parentArea)):range.rows;
+    const groups=fine?new Map():null;
+    if (fine) {
+      for (const entry of rows) {
+        const key=entry.subcategory||noSubdivision;
+        if (!groups.has(key)) groups.set(key,[]);
+        groups.get(key).push(entry);
+      }
+    }
+    const areas=fine?new Map([...groups].map(([key,items])=>[key,items.length])):countAreas(rows);
     const ordered=rankAreas(areas);
     const totalAreaAssignments = ordered.reduce((sum,[,count])=>sum+count,0)||1;
-    pickerAreas=[...ordered.map(([area])=>area),...[...areaColors.keys()].filter(area=>!areas.has(area))];
+    pickerAreas=ordered.map(([area])=>area);
+    if (!fine) pickerAreas.push(...[...areaColors.keys()].filter(area=>!areas.has(area)));
+    const chartColor=area=>{
+      if (!fine) return areaColors.get(area)??'#a0aec0';
+      const custom=new Set(groups.get(area).flatMap(entry=>(parentArea?[parentArea]:entry.areas)
+        .map(major=>getFineColor(major,entry.subcategory))).filter(Boolean));
+      if(custom.size===1) return [...custom][0];
+      if (parentArea) return areaColors.get(parentArea)??'#a0aec0';
+      const parents=new Set(groups.get(area).flatMap(entry=>entry.areas));
+      return parents.size===1?(areaColors.get([...parents][0])??'#a0aec0'):'var(--accent)';
+    };
+    const chartDot=area=>'<span class="ac-dot" aria-hidden="true" style="--ac-dot:'+chartColor(area)+'"></span>';
+    const knownParents=[...new Set(entries.flatMap(entry=>entry.areas))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+    const groupControls='<div class="ac-category-tools"><div class="ac-chart-tabs" role="group" aria-label="分类方式">'+
+      [['major','大类'],['fine','细分']].map(([key,label])=>'<button type="button" data-category-level="'+key+'" aria-pressed="'+(key===categoryLevel)+'">'+label+'</button>').join('')+
+      '</div>'+(fine?'<label>大类<select data-parent-area><option value="">全部大类</option>'+
+      knownParents.map(area=>'<option value="'+esc(area)+'"'+(area===parentArea?' selected':'')+'>'+esc(area)+'</option>').join('')+'</select></label>':'')+'</div>';
     const pageCount=Math.max(1,Math.ceil(ordered.length/domainsPerPage));
     domainPage=Math.min(domainPage,pageCount-1);
     const pageRows=ordered.slice(domainPage*domainsPerPage,(domainPage+1)*domainsPerPage);
     displayedAreas=pageRows.map(([area])=>area);
-    const domain = pageRows.map(([area,count],index)=>'<li><button type="button" data-domain="'+index+'" aria-pressed="'+(selectedArea===area)+'"><span>'+dot(area)+' '+esc(areaName(area))+'</span>'+
-      '<span class="ac-domain-track" aria-hidden="true"><span class="ac-domain-fill" style="--bar-color:'+areaColors.get(area)+';width:'+count/totalAreaAssignments*100+'%"></span></span><strong>'+count+' 条</strong></button></li>').join('');
-    const selectedRows = selectedArea===null ? [] : rows.filter(entry=>selectedArea===noArea?!entry.areas.length:entry.areas.includes(selectedArea)).sort((a,b)=>b.date.localeCompare(a.date));
+    const domain = pageRows.map(([area,count],index)=>'<li><button type="button" data-domain="'+index+'" aria-pressed="'+(selectedArea===area)+'"><span>'+chartDot(area)+' '+esc(areaName(area))+'</span>'+
+      '<span class="ac-domain-track" aria-hidden="true"><span class="ac-domain-fill" style="--bar-color:'+chartColor(area)+';width:'+count/totalAreaAssignments*100+'%"></span></span><strong>'+count+' 条</strong></button></li>').join('');
+    const selectedRows = selectedArea===null ? [] : (fine?[...(groups.get(selectedArea)??[])]:
+      rows.filter(entry=>selectedArea===noArea?!entry.areas.length:entry.areas.includes(selectedArea))).sort((a,b)=>b.date.localeCompare(a.date));
     $('ac-analysis').innerHTML = '<div class="ac-analysis-pair">'+
-      '<section class="ac-domain-section"><div class="ac-analysis-header"><h3>领域分布</h3><div class="ac-picker-wrap"><button type="button" data-open-picker aria-expanded="'+domainPickerOpen+'" aria-controls="ac-area-picker">全部领域</button>'+
+      '<section class="ac-domain-section"><div class="ac-analysis-header"><h3>领域分布</h3><div class="ac-picker-wrap"><button type="button" data-open-picker aria-expanded="'+domainPickerOpen+'" aria-controls="ac-area-picker">'+(fine?'全部细分':'全部领域')+'</button>'+
       '<div id="ac-area-picker" class="ac-picker" aria-label="选择领域"'+(domainPickerOpen?'':' hidden')+'>'+
       (selectedArea!==null?'<button type="button" data-clear-domain>清除选择</button>':'')+
-      (pickerAreas.length?pickerAreas.map((area,index)=>'<button type="button" data-pick-area="'+index+'" aria-pressed="'+(selectedArea===area)+'">'+dot(area)+esc(areaName(area))+'<strong>'+(areas.get(area)??0)+' 条</strong></button>').join(''):'暂无领域')+'</div></div></div>'+
-      analysisToolbar('domains')+
+      (pickerAreas.length?pickerAreas.map((area,index)=>'<button type="button" data-pick-area="'+index+'" aria-pressed="'+(selectedArea===area)+'">'+chartDot(area)+esc(areaName(area))+'<strong>'+(areas.get(area)??0)+' 条</strong></button>').join(''):'暂无分类')+'</div></div></div>'+
+      groupControls+analysisToolbar('domains')+
       (domain?'<ul class="ac-domain-bars" aria-label="按成就条数排序">'+domain+'</ul>':'<p class="ac-muted">所选期间暂无领域数据。</p>')+
       (pageCount>1?'<div class="ac-domain-pager"><button type="button" data-domain-page="-1"'+(domainPage===0?' disabled':'')+'>上一页</button><span class="ac-muted">'+(domainPage+1)+' / '+pageCount+'</span><button type="button" data-domain-page="1"'+(domainPage===pageCount-1?' disabled':'')+'>下一页</button></div>':'')+
       '</section>'+activityChart(analysisWindow(analysisFilters.trend))+'</div>'+
@@ -460,11 +535,12 @@
         areaColors.set(area,area===noArea?'#887e78':preview?(palette[index]??'hsl('+Math.round(index*137.508%360)+' 57% 46%)'):'#a0aec0');
       }
       if (!entry.date.startsWith(prefix)) continue;
-      if (!days.has(entry.date)) days.set(entry.date,{count:0,areas:new Set()});
+      if (!days.has(entry.date)) days.set(entry.date,{count:0,pairs:new Map()});
       const record = days.get(entry.date);
       record.count++;
       for (const area of areas) {
-        record.areas.add(area);
+        const pair=[area,entry.subcategory||''];
+        record.pairs.set(JSON.stringify(pair),pair);
         monthAreas.add(area);
       }
     }
@@ -474,19 +550,20 @@
       const date = dateKey(year,month,day);
       const record = days.get(date);
       const count = record?.count??0;
-      const areas = [...(record?.areas??[])];
-      const accessibleLabel = date+'，'+count+' 条成就'+(areas.length?'，领域：'+areas.map(areaName).join('、'):'');
-      const dots = areas.length ? '<span class="ac-dots" aria-hidden="true">'+areas.slice(0,4).map(dot).join('')+
-        (areas.length>4?'<span class="ac-more">+'+(areas.length-4)+'</span>':'')+'</span>' : '';
+      const pairs = [...(record?.pairs.values()??[])];
+      const accessibleLabel = date+'，'+count+' 条成就'+(pairs.length?'，领域：'+pairs.map(([area,sub])=>areaName(area)+(sub?' › '+sub:'')).join('、'):'');
+      const dots = pairs.length ? '<span class="ac-dots" aria-hidden="true">'+pairs.slice(0,4).map(calendarDot).join('')+
+        (pairs.length>4?'<span class="ac-more">+'+(pairs.length-4)+'</span>':'')+'</span>' : '';
       cells += '<button type="button" class="ac-cell" data-date="'+date+'" aria-label="'+esc(accessibleLabel)+'" aria-pressed="'+(date===selected)+'"'+(date===today?' aria-current="date"':'')+'><span class="ac-number">'+day+'</span>'+dots+(count?'<span class="ac-count">'+count+' 条</span>':'')+'</button>';
     }
     $('ac-grid').innerHTML = cells;
     $('ac-month-count').textContent = '本月 '+days.size+' 天有记录 · 共 '+[...days.values()].reduce((sum,record)=>sum+record.count,0)+' 条';
     $('ac-legend').innerHTML = [...monthAreas].map(area=>'<li>'+dot(area)+esc(areaName(area))+'</li>').join('');
+    $('ac-dot-key').hidden=!monthAreas.size;
     const [,m,d] = selected.split('-').map(Number);
     $('ac-day').textContent = m+' 月 '+d+' 日';
     const list = entries.map((entry,index)=>({entry,index})).filter(row=>row.entry.date===selected);
-    $('ac-entries').innerHTML = list.length?'<ul class="ac-entries">'+list.map(({entry,index})=>'<li><button type="button" class="ac-entry" data-entry="'+index+'"><span>'+esc(entry.title)+'</span><span class="ac-tags">'+entry.areas.map(esc).join(' · ')+'</span></button></li>').join('')+'</ul>':'<p class="ac-muted">这一天还没有记录。</p>';
+    $('ac-entries').innerHTML = list.length?'<ul class="ac-entries">'+list.map(({entry,index})=>'<li><button type="button" class="ac-entry" data-entry="'+index+'"><span>'+esc(entry.title)+'</span><span class="ac-tags">'+[entry.areas.map(esc).join(' · '),(entry.subcategory?subDot(entry)+esc(entry.subcategory):'')].filter(Boolean).join(' › ')+'</span></button></li>').join('')+'</ul>':'<p class="ac-muted">这一天还没有记录。</p>';
     root.querySelectorAll('[data-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.view===view)));
     $('ac-calendar').hidden = view!=='calendar';
     const showingAnalysis=view==='analysis';
@@ -504,7 +581,10 @@
     const entry=entries[index];
     form.elements.namedItem('title').value=entry?.title??'';
     form.elements.namedItem('areas').value=entry?.areas.join(' ')??'';
-    form.elements.namedItem('colorSpec').value=entry?.colorSpec??'';
+    form.elements.namedItem('subcategory').value=entry?.subcategory??'';
+    const major=entry?.areas[0];
+    form.elements.namedItem('majorColor').value=nativeHex(entry?.colorSpec||areaColors.get(major),'#7b8791');
+    form.elements.namedItem('fineColor').value=nativeHex(entry?.fineColor||getFineColor(major,entry?.subcategory),'#a38792');
     detailsField.value=entry?.details??'';
     const link=$('ac-notion-link');
     link.hidden=!entry?.url?.startsWith('https://');
@@ -566,6 +646,12 @@
       $('ac-analysis').querySelector('[data-analysis-side="'+analysisSide+'"][data-chart-period="'+chartPeriod+'"]').focus();
       return;
     }
+    if (button.dataset.categoryLevel) {
+      categoryLevel=button.dataset.categoryLevel;
+      clearAnalysisSelection();renderAnalysis();
+      $('ac-analysis').querySelector('[data-category-level="'+categoryLevel+'"]').focus();
+      return;
+    }
     if (button.hasAttribute('data-open-picker')) {
       setPickerOpen(!domainPickerOpen);
       if(domainPickerOpen) $('ac-area-picker').querySelector('button')?.focus();
@@ -625,6 +711,12 @@
     render();
   });
   root.addEventListener('change',event=>{
+    if (view==='analysis' && event.target.hasAttribute?.('data-parent-area')) {
+      parentArea=event.target.value;
+      clearAnalysisSelection();renderAnalysis();
+      $('ac-analysis').querySelector('[data-parent-area]').focus();
+      return;
+    }
     const {analysisDate:key,analysisSide}=event.target.dataset;
     if (!key || view!=='analysis') return;
     const filter=analysisFilters[analysisSide];
@@ -643,6 +735,14 @@
   document.addEventListener('click',event=>{
     if(domainPickerOpen && !event.target.closest?.('#achievement-calendar .ac-picker-wrap')) setPickerOpen(false);
   });
+  form.addEventListener('input',event=>{
+    const field=event.target.name;
+    if(field!=='areas' && field!=='subcategory') return;
+    const major=form.elements.namedItem('areas').value.trim();
+    const fine=form.elements.namedItem('subcategory').value.trim();
+    if(field==='areas') form.elements.namedItem('majorColor').value=nativeHex(areaColors.get(major),'#7b8791');
+    form.elements.namedItem('fineColor').value=nativeHex(getFineColor(major,fine),'#a38792');
+  });
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(!connected || saving || saveButton.disabled) return;
@@ -652,16 +752,13 @@
     const previous=entries[editing];
     const areaInput=String(data.get('areas')??'').trim();
     const areas=previous && areaInput===previous.areas.join(' ')
-      ? previous.areas : [...new Set(areaInput.split(/\s+/u).filter(Boolean))];
-    const colorSpec=String(data.get('colorSpec')??'').trim();
-    const updateColors=!previous || colorSpec!==(previous.colorSpec??'') || areas!==previous.areas;
-    const colors=colorSpec?colorSpec.split(/\s+/u):[];
-    if(updateColors && colors.length && (colors.length!==areas.length || colors.some(color=>!isHex(color)))) {
-      $('ac-error').textContent='请按领域顺序各填一个色号，例如 #FF5733 #33FF57。';
-      return;
-    }
-    const entry={id:previous?.id,date:selected,title,areas,details:String(data.get('details')).trim()};
-    if(updateColors) entry.colorSpec=colors.join(' ');
+      ? previous.areas : areaInput?[areaInput]:[];
+    const subcategory=String(data.get('subcategory')??'').trim();
+    const majorColor=String(data.get('majorColor')??'');
+    const fineColor=String(data.get('fineColor')??'');
+    const entry={id:previous?.id,date:selected,title,areas,subcategory,details:String(data.get('details')).trim(),
+      fineColor:subcategory&&isHex(fineColor)?fineColor:''};
+    if(areas.length<=1) entry.colorSpec=areas.length&&isHex(majorColor)?majorColor:'';
     let stored=entry;
     saving=true;
     saveButton.disabled=true;
@@ -669,7 +766,10 @@
     try {
       if(!preview) {
         const result=await request({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry)});
+        if(!result.entry) throw new Error('接口未返回保存后的记录。');
         stored=result.entry;
+      } else {
+        stored={...stored,updatedAt:new Date().toISOString()};
       }
     } catch (failure) {
       $('ac-error').textContent='保存失败：'+failure.message;
@@ -684,6 +784,7 @@
     $('ac-status').textContent='已保存';
     render();
   });
+  setColors();
   render();
   refreshButton.hidden=preview;
   if(preview) {
