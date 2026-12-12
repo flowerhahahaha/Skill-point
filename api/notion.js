@@ -8,11 +8,10 @@ module.exports = async function handler(req, res) {
 
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (!NOTION_API_KEY || !DATABASE_ID) {
-    return res.status(500).json({ error: '环境变量未配置，请检查 NOTION_TOKEN 和 NOTION_DATABASE_ID' });
+    return res.status(500).json({ error: '环境变量未配置' });
   }
 
   try {
-    // ===== GET: 读取数据与颜色 =====
     if (req.method === 'GET') {
       const response = await fetch(`https://api.notion.com/v1/databases/${DATABASE_ID}/query`, {
         method: 'POST',
@@ -28,27 +27,31 @@ module.exports = async function handler(req, res) {
       if (!response.ok) return res.status(response.status).json({ error: data.message || 'Notion API 错误' });
 
       const entries = [];
-      const colors = {};
+      const colors = {}; // 用来存放全局唯一的领域颜色映射
 
       (data.results || []).forEach(page => {
         const p = page.properties || {};
         const title = p['成就']?.rich_text?.map(t => t.plain_text).join('') || '';
         const date = p['日期']?.date?.start || '';
         const areas = p['领域']?.multi_select?.map(opt => opt.name) || [];
-        const colorText = p['领域配色']?.rich_text?.map(t => t.plain_text).join('') || '';
-
-        // 如果这是一条“领域配色”配置记录（成就名为“领域配色”）
-        if (title.trim() === '领域配色' || (colorText && !date)) {
-          colorText.split(/\r?\n/).forEach(line => {
-            // 解析类似 "游戏: #FF5733" 或 "游戏 #FF5733" 的文本
-            const match = /^(.+?)[:：=\s]\s*(#[0-9a-fA-F]{3,6})$/.exec(line.trim());
-            if (match) {
-              colors[match[1].trim()] = match[2];
-            }
-          });
-          return; // 这条不加入成就列表
+        
+        // 获取配色文本（如果是文本字段）
+        let colorText = '';
+        if (p['领域配色']?.type === 'rich_text') {
+          colorText = p['领域配色']?.rich_text?.map(t => t.plain_text).join('') || '';
         }
 
+        // 🎯 核心逻辑：按空格拆分色号，和领域一一对应
+        if (areas.length > 0 && colorText.trim()) {
+          const colorArray = colorText.trim().split(/\s+/);
+          areas.forEach((area, index) => {
+            if (colorArray[index] && /^#[0-9a-fA-F]{3,6}$/.test(colorArray[index])) {
+              colors[area] = colorArray[index]; // 存进字典
+            }
+          });
+        }
+
+        // 只有有日期和标题的，才算作正常的成就记录
         if (date && title) {
           entries.push({ id: page.id, date, title, areas });
         }
@@ -57,7 +60,6 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ entries, colors });
     }
 
-    // ===== POST: 添加成就 =====
     if (req.method === 'POST') {
       let body = req.body;
       if (typeof body === 'string') {
