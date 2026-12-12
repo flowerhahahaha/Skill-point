@@ -6,21 +6,18 @@ module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-
+  if (req.method === 'OPTIONS') return res.status(200).end();
   if (!NOTION_API_KEY || !DATABASE_ID) {
-    return res.status(500).json({ error: '环境变量未配置' });
+    return res.status(500).json({ error: '环境变量未配置，请检查 NOTION_TOKEN 和 NOTION_DATABASE_ID' });
   }
 
   try {
-    // ===== GET: 读取所有成就 =====
+    // ===== GET: 读取数据与颜色 =====
     if (req.method === 'GET') {
       const response = await fetch(`https://api.notion.com/v1/databases/${DATABASE_ID}/query`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${NOTION_API_KEY}`,
+          'Authorization': `Bearer ${NOTION_API_KEY.trim()}`,
           'Content-Type': 'application/json',
           'Notion-Version': '2022-06-28',
         },
@@ -28,28 +25,36 @@ module.exports = async function handler(req, res) {
       });
 
       const data = await response.json();
+      if (!response.ok) return res.status(response.status).json({ error: data.message || 'Notion API 错误' });
 
-      if (!response.ok) {
-        return res.status(response.status).json({
-          error: data.message || 'Notion API 错误',
-          code: data.code,
-        });
-      }
+      const entries = [];
+      const colors = {};
 
-      const entries = (data.results || []).map(page => {
+      (data.results || []).forEach(page => {
         const p = page.properties || {};
-        return {
-          id: page.id,
-          // 读取日期
-          date: p['日期']?.date?.start || '',
-          // 读取成就（文本）
-          title: p['成就']?.rich_text?.map(t => t.plain_text).join('') || '',
-          // 读取领域（多选）
-          areas: p['领域']?.multi_select?.map(opt => opt.name) || [],
-        };
-      }).filter(r => r.date && r.title); // 过滤掉没有日期或没有成就的空白记录
+        const title = p['成就']?.rich_text?.map(t => t.plain_text).join('') || '';
+        const date = p['日期']?.date?.start || '';
+        const areas = p['领域']?.multi_select?.map(opt => opt.name) || [];
+        const colorText = p['领域配色']?.rich_text?.map(t => t.plain_text).join('') || '';
 
-      return res.status(200).json({ entries, colors: {} });
+        // 如果这是一条“领域配色”配置记录（成就名为“领域配色”）
+        if (title.trim() === '领域配色' || (colorText && !date)) {
+          colorText.split(/\r?\n/).forEach(line => {
+            // 解析类似 "游戏: #FF5733" 或 "游戏 #FF5733" 的文本
+            const match = /^(.+?)[:：=\s]\s*(#[0-9a-fA-F]{3,6})$/.exec(line.trim());
+            if (match) {
+              colors[match[1].trim()] = match[2];
+            }
+          });
+          return; // 这条不加入成就列表
+        }
+
+        if (date && title) {
+          entries.push({ id: page.id, date, title, areas });
+        }
+      });
+
+      return res.status(200).json({ entries, colors });
     }
 
     // ===== POST: 添加成就 =====
@@ -61,13 +66,9 @@ module.exports = async function handler(req, res) {
         }
       }
 
-      const { date, title, areas, details } = body || {};
+      const { date, title, areas } = body || {};
+      if (!date || !title) return res.status(400).json({ error: '缺少日期或成就内容' });
 
-      if (!date || !title) {
-        return res.status(400).json({ error: '缺少日期或成就内容' });
-      }
-
-      // 严格按照你的 Notion 字段类型构建数据
       const properties = {
         '日期': { date: { start: date } },
         '成就': { rich_text: [{ text: { content: title } }] },
@@ -77,43 +78,21 @@ module.exports = async function handler(req, res) {
       const response = await fetch('https://api.notion.com/v1/pages', {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${NOTION_API_KEY}`,
+          'Authorization': `Bearer ${NOTION_API_KEY.trim()}`,
           'Content-Type': 'application/json',
           'Notion-Version': '2022-06-28',
         },
         body: JSON.stringify({
           parent: { database_id: DATABASE_ID },
-          properties: properties,
-          // 如果有详情，写入到页面的 body 里
-          children: details ? [
-            {
-              object: 'block',
-              type: 'paragraph',
-              paragraph: {
-                rich_text: [{ type: 'text', text: { content: details } }]
-              }
-            }
-          ] : []
+          properties,
         }),
       });
 
       const data = await response.json();
+      if (!response.ok) return res.status(response.status).json({ error: data.message || 'Notion 创建失败' });
 
-      if (!response.ok) {
-        return res.status(response.status).json({
-          error: data.message || 'Notion 创建失败',
-          details: data,
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-        entry: { id: data.id, date, title, areas }
-      });
+      return res.status(200).json({ success: true, entry: { id: data.id, date, title, areas } });
     }
-
-    return res.status(405).json({ error: 'Method not allowed' });
-
   } catch (error) {
     return res.status(500).json({ error: error.message || '服务器内部错误' });
   }
