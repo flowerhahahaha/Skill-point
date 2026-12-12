@@ -12,7 +12,7 @@ async function notion(path, method = 'GET', body) {
     method,
     headers: {
       Authorization: 'Bearer ' + process.env.NOTION_TOKEN.trim(),
-      'Notion-Version': '2022-06-28', // 改回稳定版，解决无法读取的问题
+      'Notion-Version': '2022-06-28', // 统一使用稳定版本
       'Content-Type': 'application/json',
     },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -42,23 +42,23 @@ async function list(path, method = 'GET') {
   return results;
 }
 
-async function source(databaseId, fields) {
-  // 修正：直接使用 databases 接口读取 schema
+// 直接验证你的数据库字段
+async function source(databaseId) {
   const database = await notion('/databases/' + encodeURIComponent(databaseId));
-  const data = database; // 在 2022-06-28 版本中，数据库信息直接就在返回值里
+  const props = database.properties;
   
-  for (const [name, types] of Object.entries(fields)) {
-    if (!types.includes(data.properties?.[name]?.type)) {
-      throw fail(400, '请检查 Notion 字段「' + name + '」的名称和类型。');
-    }
+  if (props['成就']?.type !== 'rich_text' && props['成就']?.type !== 'title') {
+    throw fail(400, '请检查 Notion 的「成就」字段，必须是文本或标题。');
   }
-  return data;
+  if (props['日期']?.type !== 'date') {
+    throw fail(400, '请检查 Notion 的「日期」字段，必须是日期类型。');
+  }
+  if (props['领域']?.type !== 'multi_select') {
+    throw fail(400, '请检查 Notion 的「领域」字段，必须是多选类型。');
+  }
+  return database;
 }
 
-const textProperty = ['title', 'rich_text'];
-const achievementSource = id => source(id, {
-  '日期': ['date'], '领域': ['multi_select'], '成就': textProperty,
-});
 const plainText = parts => (parts ?? []).map(part => part.plain_text ?? part.text?.content ?? '').join('');
 const propertyText = property => plainText(property?.title ?? property?.rich_text);
 const richText = value => value ? [{ type: 'text', text: { content: value } }] : [];
@@ -79,7 +79,10 @@ function readColors(pages) {
   for (const page of pages) {
     if (page.object !== 'page') continue;
     const properties = page.properties;
+    // 只有不填日期且成就内容是 '领域配色' 的才是配色记录
     if (properties['日期']?.date?.start || propertyText(properties['成就']).trim() !== COLOR_SETTINGS) continue;
+    
+    // 这里读取那个专门的「领域配色」文本字段
     for (const line of propertyText(properties[COLOR_SETTINGS]).split(/\r?\n/)) {
       const match = /^(.+?)(?:\s*[:：=]\s*|\s+)(#(?:[\da-f]{3}|[\da-f]{6}))$/i.exec(line.trim());
       if (match) colors.set(match[1].trim(), match[2]);
@@ -112,23 +115,18 @@ function parseEntry(input) {
 }
 
 function toProperties(entry, schema) {
-  const properties = {
+  // 严格按照你的字段类型写入
+  return {
     '日期': { date: { start: entry.date } },
     '领域': { multi_select: entry.areas.map(name => ({ name })) },
-    '成就': { [schema['成就'].type]: richText(entry.title) },
+    '成就': { [schema['成就'].type]: richText(entry.title) }, // 自适应文本或标题
   };
-  if (!entry.id && schema['成就'].type !== 'title') {
-    const title = Object.keys(schema).find(name => schema[name].type === 'title');
-    if (title) properties[title] = { title: richText(entry.title) };
-  }
-  return properties;
 }
 
-async function ownedPage(id, sourceId) {
+async function ownedPage(id, databaseId) {
   if (typeof id !== 'string' || !ID.test(id)) throw fail(400, '成就 ID 格式错误。');
   const page = await notion('/pages/' + id);
-  // 2022-06-28 版本没有 data_source_id，用 database_id 判断
-  if (page.parent?.database_id !== sourceId || page.archived || page.in_trash) {
+  if (page.parent?.database_id !== databaseId || page.archived || page.in_trash) {
     throw fail(404, '在成就数据库中没有找到这条记录。');
   }
   return page;
@@ -179,24 +177,23 @@ module.exports = async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const id = req.query?.id;
-      const table = await achievementSource(databaseId);
+      const table = await source(databaseId);
       if (id !== undefined) {
         const page = await ownedPage(id, databaseId);
         const details = await findDetails(id);
         return res.status(200).json({ entry: { ...readEntry(page), details: details.text ?? '' } });
       }
+      
       const pages = await list('/databases/' + databaseId + '/query', 'POST');
-      if (table.properties[COLOR_SETTINGS] && table.properties[COLOR_SETTINGS].type !== 'rich_text') {
-        throw fail(400, '请把「领域配色」字段设为文本。');
-      }
       const colors = readColors(pages);
       const entries = pages.filter(page => page.object === 'page').map(readEntry).filter(entry => entry.date && entry.title);
       return res.status(200).json({ entries, colors });
     }
 
     const entry = parseEntry(req.body);
-    const table = await achievementSource(databaseId);
+    const table = await source(databaseId);
     const properties = toProperties(entry, table.properties);
+    
     let page;
     if (entry.id) {
       await ownedPage(entry.id, databaseId);
