@@ -70,7 +70,7 @@
         <h3 id="ac-selected-date">请选择日期</h3>
       </div>
       <ul class="ac-entries" id="ac-entries-list">
-        <li class="ac-muted">加载中...</li>
+        <li class="ac-muted">正在加载数据...</li>
       </ul>
       
       <div class="ac-domain-section">
@@ -95,8 +95,10 @@
     return `${y}-${m}-${day}`;
   };
 
-  // 安全获取颜色：如果没有配，默认灰色
-  const getDomainColor = (domain) => colors[domain] || '#a0aec0';
+  // 颜色兜底函数，防止 undefined 报错
+  const getDomainColor = (domain) => {
+    return (colors && colors[domain]) ? colors[domain] : '#a0aec0';
+  };
 
   async function fetchData() {
     try {
@@ -108,9 +110,11 @@
       entries = data.entries || [];
       colors = data.colors || {}; 
       
+      // 第一步：渲染左边日历
       renderCalendar();
-      renderDomainBars();
       
+      // 第二步：渲染右侧面板
+      renderDomainBars();
       document.getElementById('ac-entries-list').innerHTML = '<li class="ac-muted">请点击日期查看详情</li>';
       
       if (selectedDateStr) renderSidebar(selectedDateStr);
@@ -123,7 +127,7 @@
     const year = currentDate.getFullYear();
     const month = currentDate.getMonth();
     
-    // 顶部月份切换
+    // 月份 Tabs
     const monthTabs = document.getElementById('ac-month-tabs');
     monthTabs.innerHTML = '';
     for (let i = 0; i < 12; i++) {
@@ -131,6 +135,7 @@
       if (i === month) btn.setAttribute('aria-pressed', 'true');
       
       const monthHasRecords = entries.some(e => {
+        if (!e.date) return false;
         const [ey, em] = e.date.split('-');
         return parseInt(ey) === year && parseInt(em) === (i + 1);
       });
@@ -162,7 +167,10 @@
       if (dayEntries.length > 0) {
         const dotWrap = document.createElement('div');
         dotWrap.className = 'ac-dots';
-        const areas = [...new Set(dayEntries.flatMap(e => e.areas))];
+        
+        // 增加判空过滤
+        const allAreas = dayEntries.flatMap(e => e.areas || []);
+        const areas = [...new Set(allAreas)];
         
         areas.slice(0, 3).forEach(area => {
           const dot = document.createElement('span');
@@ -196,35 +204,46 @@
       return;
     }
     
-    // 渲染右侧列表及标签颜色
-    list.innerHTML = dayEntries.map(e => `
-      <li>
-        <div class="ac-entry">
-          <strong>${e.title}</strong>
-          <div class="ac-tags" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
-            ${e.areas.map(a => `
-              <span style="color:${getDomainColor(a)}; border:1px solid ${getDomainColor(a)}; padding:2px 6px; border-radius:4px; font-size:0.85em;">
-                ${a}
-              </span>
-            `).join('')}
+    list.innerHTML = dayEntries.map(e => {
+      // 防崩判断
+      const safeAreas = e.areas || [];
+      const tagsHtml = safeAreas.map(a => `
+        <span style="color:${getDomainColor(a)}; border:1px solid ${getDomainColor(a)}; padding:2px 6px; border-radius:4px; font-size:0.85em;">
+          ${a}
+        </span>
+      `).join('');
+      
+      return `
+        <li>
+          <div class="ac-entry">
+            <strong>${e.title || '无标题'}</strong>
+            <div class="ac-tags" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+              ${tagsHtml}
+            </div>
           </div>
-        </div>
-      </li>
-    `).join('');
+        </li>
+      `;
+    }).join('');
   }
 
   function renderDomainBars() {
     const bars = document.getElementById('ac-domain-bars');
-    const counts = {};
+    if (!bars) return;
     
+    const counts = {};
     entries.forEach(e => {
-      e.areas.forEach(a => { counts[a] = (counts[a] || 0) + 1; });
+      const safeAreas = e.areas || [];
+      safeAreas.forEach(a => { counts[a] = (counts[a] || 0) + 1; });
     });
     
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    if (total === 0) {
+      bars.innerHTML = '<li class="ac-muted">暂无领域</li>';
+      return;
+    }
+    
     const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
     
-    // 渲染进度条及其颜色
     bars.innerHTML = sorted.map(([domain, count]) => {
       const percent = Math.round((count / total) * 100);
       const color = getDomainColor(domain);
