@@ -7,6 +7,9 @@
   <style>
     body { margin: 0; padding: clamp(8px, 3vw, 28px); background: #eaf4fa; }
     #achievement-calendar { max-width: 1080px; margin: auto; }
+    #achievement-calendar #ac-connection { margin-top: 8px; }
+    #achievement-calendar #ac-connection:empty { display: none; }
+    #achievement-calendar #ac-notion-link { color: var(--accent); }
     #achievement-calendar button:disabled { opacity: .5; cursor: default; }
   </style>
 </head>
@@ -14,7 +17,7 @@
 <style>
 #achievement-calendar{box-sizing:border-box;position:relative;isolation:isolate;color-scheme:light;--paper:#f6fbffe0;--panel:#f5faffe0;--ink:#203746;--soft:#d5e9f1e6;--line:#668b9d53;--muted:#3b5666;--accent:#225a72;background:linear-gradient(130deg,#eaf5fcde,#dcebf4c9);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:clamp(12px,3vw,26px);font:15px/1.5 system-ui,sans-serif}
 #achievement-calendar *{box-sizing:border-box}
-#achievement-calendar h2,#achievement-calendar h3,#achievement-calendar p{margin:0}
+#achievement-calendar :is(h2,h3,p){margin:0}
 #achievement-calendar h2{font-family:Georgia,"Songti SC",SimSun,serif;font-size:1.85rem;letter-spacing:.04em}
 #achievement-calendar .ac-top,#achievement-calendar .ac-controls,#achievement-calendar .ac-day-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #achievement-calendar .ac-top,#achievement-calendar .ac-day-top{justify-content:space-between}
@@ -40,6 +43,7 @@
 #achievement-calendar .ac-domain-bars strong{font-variant-numeric:tabular-nums}
 #achievement-calendar .ac-domain-track{height:9px;background:var(--soft);border-radius:12px; display:block; width:100%}
 #achievement-calendar .ac-domain-fill{display:block;height:100%;border-radius:inherit;background:var(--bar-color)}
+#achievement-calendar .ac-domain-section{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
 #achievement-calendar .ac-month-tabs{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin:12px 0 4px}
 #achievement-calendar .ac-month-tabs button{border-color:transparent;padding:4px 0;min-height:44px;display:grid;place-content:center;justify-items:center;gap:3px;white-space:nowrap;background:var(--panel)}
 #achievement-calendar .ac-month-tabs button[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent);font-weight:650}
@@ -95,7 +99,7 @@
     return `${y}-${m}-${day}`;
   };
 
-  // 颜色兜底函数，防止 undefined 报错
+  // 兜底函数：确保任何没颜色的领域都不会崩溃
   const getDomainColor = (domain) => {
     return (colors && colors[domain]) ? colors[domain] : '#a0aec0';
   };
@@ -110,11 +114,9 @@
       entries = data.entries || [];
       colors = data.colors || {}; 
       
-      // 第一步：渲染左边日历
       renderCalendar();
-      
-      // 第二步：渲染右侧面板
       renderDomainBars();
+      
       document.getElementById('ac-entries-list').innerHTML = '<li class="ac-muted">请点击日期查看详情</li>';
       
       if (selectedDateStr) renderSidebar(selectedDateStr);
@@ -168,7 +170,6 @@
         const dotWrap = document.createElement('div');
         dotWrap.className = 'ac-dots';
         
-        // 增加判空过滤
         const allAreas = dayEntries.flatMap(e => e.areas || []);
         const areas = [...new Set(allAreas)];
         
@@ -204,8 +205,8 @@
       return;
     }
     
+    // 安全渲染
     list.innerHTML = dayEntries.map(e => {
-      // 防崩判断
       const safeAreas = e.areas || [];
       const tagsHtml = safeAreas.map(a => `
         <span style="color:${getDomainColor(a)}; border:1px solid ${getDomainColor(a)}; padding:2px 6px; border-radius:4px; font-size:0.85em;">
