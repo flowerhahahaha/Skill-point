@@ -1,11 +1,31 @@
 {
   "version": 2,
   "builds": [
-    { "src": "api/notion.js", "use": "@vercel/node" },
-    { "src": "index.html", "use": "@vercel/static" }
+    {
+      "src": "api/notion.js",
+      "use": "@vercel/node"
+    },
+    {
+      "src": "index.html",
+      "use": "@vercel/static"
+    },
+    {
+      "use": "@vercel/static",
+      "src": "daily-photo.png"
+    }
   ],
   "routes": [
-    { "src": "/api/(.*)", "dest": "/api/notion.js" },
-    { "src": "/(.*)", "dest": "/index.html" }
+    {
+      "dest": "/daily-photo.png",
+      "src": "/daily-photo\\.png"
+    },
+    {
+      "src": "/api/(.*)",
+      "dest": "/api/notion.js"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/index.html"
+    }
   ]
 }
