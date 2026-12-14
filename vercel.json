@@ -1,13 +1,5 @@
 {
-  "version": 2,
-  "builds": [
-    { "src": "api/notion.js", "use": "@vercel/node" },
-    { "src": "index.html", "use": "@vercel/static" },
-    { "src": "daily-photo.png", "use": "@vercel/static" }
-  ],
-  "routes": [
-    { "src": "/daily-photo\\.png", "dest": "/daily-photo.png" },
-    { "src": "/api/(.*)", "dest": "/api/notion.js" },
-    { "src": "/(.*)", "dest": "/index.html" }
-  ]
+  "framework": null,
+  "buildCommand": "node -e \"const fs=require('node:fs');fs.mkdirSync('public',{recursive:true});for(const file of ['index.html','daily-photo.png'])fs.copyFileSync(file,'public/'+file);\"",
+  "outputDirectory": "public"
 }
