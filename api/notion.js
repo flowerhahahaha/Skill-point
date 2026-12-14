@@ -1,148 +1,295 @@
-const deviceNames = ['手机', '电脑', '大我B751c', '大我B051c'];
-const notes = ['心情随记', '精力说明', '语录'];
-const states = ['心情', '精力'];
-const lines = value => [...new Set(value.split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
-const text = property => (property?.rich_text ?? []).map(part => part.plain_text ?? part.text?.content ?? '').join('');
-const rich = value => {
-  const parts = Array.from(value);
-  const result = [];
-  for (let i = 0; i < parts.length; i += 900) {
-    result.push({ text: { content: parts.slice(i, i + 900).join('') } });
+const API = 'https://api.notion.com/v1';
+const DETAILS_LABEL = '成就详情（网页）';
+const COLOR_SETTINGS = '领域配色';
+const SUBDIVISION_COLOR = '细分配色';
+const ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+const HEX_COLOR = /^#(?:[\da-f]{3}|[\da-f]{6})$/i;
+
+function fail(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+function normalizeDatabaseId(value) {
+  const text = value.trim();
+  if (ID.test(text) || /^[\da-f]{32}$/i.test(text)) return text;
+  try {
+    const url = new URL(text);
+    if (url.protocol !== 'https:') return null;
+    const tail = decodeURIComponent(url.pathname.split('/').filter(Boolean).at(-1) ?? '');
+    return tail.match(/(?:[\da-f]{32}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})$/i)?.[0] ?? null;
+  } catch {
+    return null;
   }
-  return { rich_text: result };
-};
+}
 
 async function notion(path, method = 'GET', body) {
-  const response = await fetch('https://api.notion.com/v1' + path, {
-    method,
-    headers: {
-      Authorization: 'Bearer ' + process.env.NOTION_TOKEN.trim(),
-      'Notion-Version': '2025-09-03',
-      'Content-Type': 'application/json',
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error('Notion ' + response.status + ' · ' + (data.message || '请求失败'));
+  const type = path.split('/')[1];
+  const steps = { databases: '读取数据库', data_sources: '读取数据源', pages: '处理成就记录', blocks: '读取或保存详情' };
+  const step = steps[type] ?? '访问 Notion';
+  let response;
+  try {
+    response = await fetch(API + path, {
+      method,
+      headers: {
+        Authorization: 'Bearer ' + process.env.NOTION_TOKEN.trim(),
+        'Notion-Version': '2025-09-03',
+        'Content-Type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    const code = error.cause?.code;
+    const hint = typeof code === 'string' && /^[A-Z0-9_]+$/.test(code) ? '（'+code+'）' : '';
+    throw fail(502, step + '时无法连接到 Notion' + hint + '。');
+  }
+  let data;
+  try { data = await response.json(); }
+  catch { throw fail(502, step + '时收到非 JSON 响应（HTTP ' + response.status + '）。'); }
+  if (!data || typeof data !== 'object') throw fail(502, step + '时收到无效的 Notion 响应。');
+  if (!response.ok) {
+    const message = data.code === 'object_not_found'
+      ? '找不到数据库或记录。请检查数据库 ID，并确认已把数据库连接到 Notion 集成。'
+      : data.message || 'Notion 请求失败。';
+    throw fail(response.status, step + '失败：' + message);
+  }
   return data;
 }
 
-function schema(properties) {
-  const required = {
-    日期: 'date', 心情: 'multi_select', 精力: 'multi_select', 心情随记: 'rich_text',
-    精力说明: 'rich_text', 语录: 'rich_text', 置顶语录: 'rich_text',
-    ...Object.fromEntries(deviceNames.map(name => ['停留时间-' + name, 'number'])),
-  };
-  const mismatches = Object.entries(required).filter(([name, type]) => properties[name]?.type !== type);
-  if (mismatches.length) throw new Error('请检查 Notion 字段名和类型：' + mismatches.map(([name]) => name).join('、'));
-  const fields = (prefix, type) => Object.keys(properties)
-    .filter(name => name.startsWith(prefix) && name.slice(prefix.length).trim() && properties[name].type === type)
-    .sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true }));
-  return {
-    habits: fields('每日必做-', 'checkbox'), scores: fields('每日评分-', 'number'),
-    moods: properties.心情.multi_select.options.map(option => option.name),
-    energies: properties.精力.multi_select.options.map(option => option.name),
-  };
-}
-
-async function query(source, date) {
-  const pages = [];
+async function list(path, method = 'GET') {
+  const results = [];
   let cursor;
   do {
-    const data = await notion('/data_sources/' + source + '/query', 'POST', {
-      page_size: 100, start_cursor: cursor,
-      filter: { property: '日期', date: date ? { equals: date } : { is_not_empty: true } },
-    });
-    pages.push(...data.results);
-    cursor = data.has_more ? data.next_cursor : undefined;
+    const params = new URLSearchParams({ page_size: '100' });
+    if (cursor) params.set('start_cursor', cursor);
+    const data = method === 'GET'
+      ? await notion(path + '?' + params)
+      : await notion(path, method, { page_size: 100, start_cursor: cursor });
+    if (!Array.isArray(data.results)) throw fail(502, 'Notion 返回的记录列表格式有误。');
+    results.push(...data.results);
+    cursor = data.has_more ? data.next_cursor : null;
   } while (cursor);
-  return pages;
+  return results;
 }
 
-function read(p, fields) {
-  const numbers = (names, prefix = '') => Object.fromEntries(names.flatMap(name => {
-    const number = p[prefix + name]?.number;
-    return typeof number === 'number' ? [[name, number]] : [];
-  }));
+async function source(databaseId, fields) {
+  const database = await notion('/databases/' + encodeURIComponent(databaseId));
+  if (database.data_sources?.length !== 1) {
+    throw fail(400, '请使用仅含一个数据源的 Notion 成就数据库。');
+  }
+  const data = await notion('/data_sources/' + database.data_sources[0].id);
+  for (const [name, types] of Object.entries(fields)) {
+    if (!types.includes(data.properties?.[name]?.type)) {
+      throw fail(400, '请检查 Notion 字段「' + name + '」的名称和类型。');
+    }
+  }
+  return data;
+}
+
+const textProperty = ['title', 'rich_text'];
+const achievementSource = id => source(id, {
+  '日期': ['date'], '领域': ['select', 'multi_select'], '成就': textProperty,
+});
+const plainText = parts => (parts ?? []).map(part => part.plain_text ?? part.text?.content ?? '').join('');
+const propertyText = property => plainText(property?.title ?? property?.rich_text);
+const richText = value => value ? [{ type: 'text', text: { content: value } }] : [];
+
+function readEntry(page) {
+  const fields = page.properties;
+  const major = fields['领域'];
+  const subdivision = fields['细分'];
   return {
-    ...Object.fromEntries(states.map(name => [name, (p[name]?.multi_select ?? []).map(option => option.name)])),
-    ...Object.fromEntries(notes.map(name => [name, text(p[name])])),
-    置顶语录: lines(text(p.置顶语录)),
-    times: numbers(deviceNames, '停留时间-'),
-    habits: Object.fromEntries(fields.habits.map(name => [name, p[name]?.checkbox === true])),
-    scores: numbers(fields.scores),
+    id: page.id,
+    url: page.url ?? '',
+    date: fields['日期']?.date?.start?.slice(0, 10) ?? '',
+    title: propertyText(fields['成就']),
+    areas: major?.select?.name ? [major.select.name] : (major?.multi_select ?? []).map(option => option.name),
+    subcategory: subdivision?.select?.name ?? propertyText(subdivision).trim(),
+    colorSpec: propertyText(fields[COLOR_SETTINGS]),
+    fineColor: propertyText(fields[SUBDIVISION_COLOR]).trim(),
+    updatedAt: page.last_edited_time ?? '',
   };
 }
 
-function write(date, record, fields) {
-  const props = { 日期: { date: { start: date } } };
-  for (const [name, choices] of [['心情', fields.moods], ['精力', fields.energies]]) {
-    const values = record[name];
-    if (!Array.isArray(values) || values.some(value => !choices.includes(value))) throw new Error(name + '选项有变化，请刷新页面。');
-    props[name] = { multi_select: [...new Set(values)].map(name => ({ name })) };
-  }
-  for (const name of notes) {
-    const value = record[name];
-    if (typeof value !== 'string' || value.length > 18000) throw new Error(name + '最多可填写 18000 字符。');
-    props[name] = rich(value);
-  }
-  const quoteLines = lines(record.语录);
-  const pinned = Array.isArray(record.置顶语录) ? [...new Set(record.置顶语录)].filter(line => quoteLines.includes(line)) : [];
-  props.置顶语录 = rich(pinned.join('\n'));
-  for (const name of fields.habits) {
-    if (typeof record.habits?.[name] === 'boolean') props[name] = { checkbox: record.habits[name] };
-  }
-  for (const [names, values, prefix, max] of [[deviceNames, record.times, '停留时间-', 1440], [fields.scores, record.scores, '', 5]]) {
-    for (const name of names) {
-      const value = values?.[name];
-      if (!prefix && value === undefined) continue;
-      if (value != null && (!Number.isInteger(value) || value < 0 || value > max)) throw new Error(name + '的数字超出范围。');
-      props[prefix + name] = { number: value ?? null };
+function readColors(pages) {
+  const colors = new Map();
+  for (const page of pages) {
+    if (page.object !== 'page') continue;
+    const properties = page.properties;
+    if (properties['日期']?.date?.start || propertyText(properties['成就']).trim() !== COLOR_SETTINGS) continue;
+    for (const line of propertyText(properties[COLOR_SETTINGS]).split(/\r?\n/)) {
+      const match = /^(.+?)(?:\s*[:：=]\s*|\s+)(#(?:[\da-f]{3}|[\da-f]{6}))$/i.exec(line.trim());
+      if (match) colors.set(match[1].trim(), match[2]);
     }
   }
-  return props;
+  return Object.fromEntries(colors);
+}
+
+function parseEntry(input) {
+  if (typeof input === 'string') {
+    try { input = JSON.parse(input); }
+    catch { throw fail(400, '请求体格式错误。'); }
+  }
+  const { id, date, title, details, areas, colorSpec, subcategory, fineColor } = input ?? {};
+  if (id && (typeof id !== 'string' || !ID.test(id))) throw fail(400, '成就 ID 格式错误。');
+  const parsedDate = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date) : null;
+  if (!parsedDate || !Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
+    throw fail(400, '日期格式错误。');
+  }
+  if (typeof title !== 'string' || !title.trim() || title.trim().length > 2000) {
+    throw fail(400, '请输入成就，长度不要超过 2000 字。');
+  }
+  if (!Array.isArray(areas) || areas.some(area => typeof area !== 'string' || area.includes(',') || area.length > 100)) {
+    throw fail(400, '请用空格分隔领域。单个领域不能包含英文逗号，也不能超过 100 字。');
+  }
+  const uniqueAreas = [...new Set(areas.filter(Boolean))];
+  if (uniqueAreas.length > 100) throw fail(400, '每条成就最多可选择 100 个领域。');
+  if (typeof details !== 'string' || details.length > 2000) throw fail(400, '详情不要超过 2000 字。');
+  if (subcategory !== undefined && (typeof subcategory !== 'string' || subcategory.trim().length > 2000)) {
+    throw fail(400, '「细分」须为 2000 字以内的文本。');
+  }
+  if (fineColor !== undefined && (typeof fineColor !== 'string' || (fineColor.trim() && !HEX_COLOR.test(fineColor.trim())))) {
+    throw fail(400, '「细分配色」请填写有效的十六进制色号。');
+  }
+  let normalizedColors;
+  if (colorSpec !== undefined) {
+    if (typeof colorSpec !== 'string') throw fail(400, '领域配色必须是文本。');
+    const colors = colorSpec.trim() ? colorSpec.trim().split(/\s+/u) : [];
+    if (colors.length && (colors.length !== uniqueAreas.length || colors.some(color => !HEX_COLOR.test(color)))) {
+      throw fail(400, '请用空格分隔色号，并按顺序为每个领域填写一个色号，例如 #FF5733 #33FF57。');
+    }
+    normalizedColors = colors.join(' ');
+  }
+  return { id, date, title: title.trim(), areas: uniqueAreas, details, colorSpec: normalizedColors, subcategory: subcategory?.trim(), fineColor: fineColor?.trim() };
+}
+
+function singleSelect(name, label) {
+  if (name.length > 100 || name.includes(',')) {
+    throw fail(400, '「' + label + '」须为 100 字以内，且不能包含英文逗号。');
+  }
+  return { select: name ? { name } : null };
+}
+
+function toProperties(entry, schema) {
+  const isSingleMajor = schema['领域'].type === 'select';
+  if (isSingleMajor && entry.areas.length > 1) throw fail(400, '「领域」只能填写一个大类。');
+  const properties = {
+    '日期': { date: { start: entry.date } },
+    '领域': isSingleMajor ? singleSelect(entry.areas[0] ?? '', '领域') : { multi_select: entry.areas.map(name => ({ name })) },
+    '成就': { [schema['成就'].type]: richText(entry.title) },
+  };
+  if (entry.colorSpec !== undefined) {
+    const field = schema[COLOR_SETTINGS];
+    if (field?.type === 'rich_text') properties[COLOR_SETTINGS] = { rich_text: richText(entry.colorSpec) };
+    else if (field || entry.colorSpec) throw fail(400, '请在 Notion 添加「领域配色」文本字段。');
+  }
+  if (entry.fineColor !== undefined) {
+    const field = schema[SUBDIVISION_COLOR];
+    if (field?.type === 'rich_text') properties[SUBDIVISION_COLOR] = { rich_text: richText(entry.fineColor) };
+    else if (field || entry.fineColor) throw fail(400, '请在 Notion 添加「细分配色」文本字段。');
+  }
+  if (entry.subcategory !== undefined) {
+    const field = schema['细分'];
+    if (field?.type === 'select') properties['细分'] = singleSelect(entry.subcategory, '细分');
+    else if (field?.type === 'rich_text') properties['细分'] = { rich_text: richText(entry.subcategory) };
+    else if (field || entry.subcategory) throw fail(400, '请把 Notion 的「细分」字段设为单选。');
+  }
+  if (!entry.id && schema['成就'].type !== 'title') {
+    const title = Object.keys(schema).find(name => schema[name].type === 'title');
+    if (title) properties[title] = { title: richText(entry.title) };
+  }
+  return properties;
+}
+
+async function ownedPage(id, sourceId) {
+  if (typeof id !== 'string' || !ID.test(id)) throw fail(400, '成就 ID 格式错误。');
+  const page = await notion('/pages/' + id);
+  if (page.parent?.data_source_id !== sourceId || page.archived || page.in_trash) {
+    throw fail(404, '在成就数据库中没有找到这条记录。');
+  }
+  return page;
+}
+
+function detailBlock(details) {
+  return {
+    type: 'toggle',
+    toggle: {
+      rich_text: richText(DETAILS_LABEL),
+      children: [{ type: 'paragraph', paragraph: { rich_text: richText(details) } }],
+    },
+  };
+}
+
+async function findDetails(pageId) {
+  const blocks = await list('/blocks/' + pageId + '/children');
+  const group = blocks.find(block => block.type === 'toggle' && plainText(block.toggle.rich_text) === DETAILS_LABEL);
+  if (!group) return {};
+  const children = group.has_children ? await list('/blocks/' + group.id + '/children') : [];
+  const block = children.find(item => item.type === 'paragraph');
+  return { group, block, text: plainText(block?.paragraph.rich_text) };
+}
+
+async function saveDetails(pageId, details, before) {
+  if (details === (before.text ?? '')) return;
+  const paragraph = { rich_text: richText(details) };
+  if (before.block) {
+    await notion('/blocks/' + before.block.id, 'PATCH', { paragraph });
+  } else if (before.group) {
+    await notion('/blocks/' + before.group.id + '/children', 'PATCH', { children: [{ type: 'paragraph', paragraph }] });
+  } else {
+    await notion('/blocks/' + pageId + '/children', 'PATCH', { children: [detailBlock(details)] });
+  }
 }
 
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
-  if (!['GET', 'POST'].includes(req.method)) {
+  if (req.method !== 'GET' && req.method !== 'POST') {
     res.setHeader('Allow', 'GET, POST');
-    return res.status(405).json({ error: '不支持的请求方法' });
+    return res.status(405).json({ error: '不支持的请求方法。' });
   }
-  const database = process.env.NOTION_DATABASE_ID?.trim();
-  if (!database || !process.env.NOTION_TOKEN?.trim()) {
-    return res.status(500).json({ error: '请在 Vercel 设置 NOTION_TOKEN 和 NOTION_DATABASE_ID' });
+  const rawDatabase = process.env.NOTION_DATABASE_ID?.trim();
+  if (!process.env.NOTION_TOKEN?.trim() || !rawDatabase) {
+    return res.status(500).json({ error: '请配置 NOTION_TOKEN 和 NOTION_DATABASE_ID。' });
   }
+  const databaseId = normalizeDatabaseId(rawDatabase);
+  if (!databaseId) return res.status(400).json({ error: 'NOTION_DATABASE_ID 格式不正确，请填写成就数据库的 ID 或链接。' });
+
   try {
-    const db = await notion('/databases/' + encodeURIComponent(database));
-    if (db.data_sources?.length !== 1) throw new Error('请使用只有一个数据源的每日记录数据库。');
-    const source = db.data_sources[0].id;
-    const fields = schema((await notion('/data_sources/' + source)).properties);
     if (req.method === 'GET') {
-      const records = {};
-      for (const page of await query(source)) {
-        const date = page.properties.日期?.date?.start?.slice(0, 10);
-        if (date && !Object.hasOwn(records, date)) records[date] = read(page.properties, fields);
+      const id = req.query?.id;
+      const table = await achievementSource(databaseId);
+      if (id !== undefined) {
+        const page = await ownedPage(id, table.id);
+        const details = await findDetails(id);
+        return res.status(200).json({ entry: { ...readEntry(page), details: details.text ?? '' } });
       }
-      return res.status(200).json({ fields, records });
+      const pages = await list('/data_sources/' + table.id + '/query', 'POST');
+      if (table.properties[COLOR_SETTINGS] && table.properties[COLOR_SETTINGS].type !== 'rich_text') {
+        throw fail(400, '请把「领域配色」字段设为文本。');
+      }
+      const colors = readColors(pages);
+      const entries = pages.filter(page => page.object === 'page').map(readEntry).filter(entry => entry.date && entry.title);
+      return res.status(200).json({ entries, colors });
     }
-    let body;
-    try { body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body; }
-    catch { return res.status(400).json({ error: '请求格式错误' }); }
-    const { date, record } = body ?? {};
-    const parsed = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date) : null;
-    if (!record || !parsed || !Number.isFinite(+parsed) || parsed.toISOString().slice(0, 10) !== date) {
-      return res.status(400).json({ error: '记录或日期格式有误' });
+
+    const entry = parseEntry(req.body);
+    const table = await achievementSource(databaseId);
+    const properties = toProperties(entry, table.properties);
+    let page;
+    if (entry.id) {
+      await ownedPage(entry.id, table.id);
+      const before = await findDetails(entry.id);
+      page = await notion('/pages/' + entry.id, 'PATCH', { properties });
+      await saveDetails(entry.id, entry.details, before);
+    } else {
+      page = await notion('/pages', 'POST', {
+        parent: { type: 'data_source_id', data_source_id: table.id },
+        properties,
+        children: entry.details ? [detailBlock(entry.details)] : undefined,
+      });
     }
-    let properties;
-    try { properties = write(date, record, fields); }
-    catch (error) { return res.status(400).json({ error: error.message }); }
-    const existing = await query(source, date);
-    if (existing.length > 1) return res.status(409).json({ error: 'Notion 有多条同日记录。请先在数据库合并为一条。' });
-    if (existing.length) await notion('/pages/' + existing[0].id, 'PATCH', { properties });
-    else await notion('/pages', 'POST', { parent: { type: 'data_source_id', data_source_id: source }, properties });
-    return res.status(200).json({ success: true });
+    return res.status(200).json({ entry: { ...readEntry(page), details: entry.details } });
   } catch (error) {
-    return res.status(502).json({ error: error.message });
+    if (!error.status) console.error('成就接口异常类型：' + error.name);
+    return res.status(error.status ?? 502).json({ error: error.status ? error.message : '处理 Notion 数据时出错，请查看 Vercel 运行日志。' });
   }
 };
